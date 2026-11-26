@@ -10,6 +10,11 @@ import {
   type ComponentImport,
 } from "../project/component-imports"
 import { componentsFor } from "../project/components"
+import {
+  indexFormMembers,
+  type FormComponentRef,
+  type FormMemberIndex,
+} from "../project/form-hooks"
 import { NODE_MODULES } from "../project/fs"
 import { definingExportOf, type ExportBinding } from "../project/modules"
 import {
@@ -173,6 +178,63 @@ export function createComponentTracker(
     return target
   }
 
+  // `<form.SubmitButton>` is not an import. The member is the component
+  // registered with createFormHook, then the same wrapper follow as a
+  // direct `<SubmitButton>`. Built once; an unreadable hook resolves nothing.
+  let formMembers: FormMemberIndex | null = null
+  const formMembersOf = () => {
+    if (!formMembers) {
+      formMembers =
+        filename && context.sourceCode?.ast
+          ? indexFormMembers(context.sourceCode.ast, filename)
+          : { find: () => null }
+    }
+    return formMembers
+  }
+
+  const resolveRegistered = (
+    ref: FormComponentRef,
+    attribute: string,
+    wrapper: string
+  ): ResolvedElement | null => {
+    if (NODE_MODULES.test(ref.file)) return null
+    const binding: ExportBinding = { file: ref.file, name: ref.name }
+    if (ref.source) {
+      const component = componentFromImport(
+        index,
+        binding,
+        {
+          source: ref.source,
+          exportName: ref.name,
+          name: ref.name,
+          suffix: "",
+          member: null,
+        },
+        patterns,
+        null,
+        ui
+      )
+      if (component) return { ...component, wrapper: null }
+    } else if (index.owns(ref.file) && index.has(ref.name)) {
+      return {
+        component: ref.name,
+        file: index.files.get(ref.name) ?? ref.file,
+        wrapper: null,
+      }
+    }
+    const target = wrapperTargetOf(
+      ref.file,
+      ref.name,
+      patterns,
+      ref.file === filename ? context.sourceCode?.ast : undefined,
+      ui,
+      wrapperPropOf(attribute)
+    )
+    return target
+      ? { component: target.component, file: target.file, wrapper }
+      : null
+  }
+
   // Resolution first, name second: an import into the ui directory is
   // that component whatever it was renamed to, and one into a package is
   // not, however familiar. Only an unresolvable import falls back to the
@@ -282,6 +344,11 @@ export function createComponentTracker(
     // By JSX name node.
     resolve: (jsxName: any) => resolveName(jsxElementNameOf(jsxName)),
     resolveName,
+    resolveFormMember(element: any, attribute = "className") {
+      const found = formMembersOf().find(element)
+      if (!found) return null
+      return resolveRegistered(found.ref, attribute, found.wrapper)
+    },
   }
 }
 
@@ -1356,22 +1423,25 @@ export function classSiteVisitors(
   // when the classes are written on it instead. A component that adds
   // no classes, a trigger that only hands its props to Base UI, has no
   // look to own, so the plain element is left to itself.
+  const resolveTag = (element: any, attribute: string) =>
+    tracker.resolveName(reader.nameOf(element), attribute) ??
+    tracker.resolveFormMember(element, attribute)
+
   const resolvedOf = (element: any, attribute = "className") => {
     if (!element) return null
     const rendered = reader.renderedElementOf?.(element)
-    const resolved =
-      rendered && tracker.resolveName(reader.nameOf(rendered), attribute)
+    const resolved = rendered && resolveTag(rendered, attribute)
     if (resolved) {
       return {
         ...resolved,
         wrapper: resolved.wrapper ?? reader.nameOf(element)?.text ?? "",
       }
     }
-    const own = tracker.resolveName(reader.nameOf(element), attribute)
+    const own = resolveTag(element, attribute)
     if (own) return own
     const owner = reader.parentElementOf(element)
     if (!owner || reader.renderedElementOf?.(owner) !== element) return null
-    const judge = tracker.resolveName(reader.nameOf(owner), attribute)
+    const judge = resolveTag(owner, attribute)
     if (
       judge?.file &&
       !judge.wrapper &&

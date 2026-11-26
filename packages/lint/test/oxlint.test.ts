@@ -219,6 +219,21 @@ describe.skipIf(!buildUsable)("oxlint", { timeout: RUN_TIMEOUT }, () => {
     )
   })
 
+  test("createFormHook members are checked like the wrappers they register", () => {
+    const out = oxlint(path.join(FIXTURES, "project"), "app/form-hook.tsx", {
+      "shadcn/no-restyle": "error",
+    })
+    expect(out).toMatch(
+      /"text-red-600" is not allowed on <form\.SubmitButton>: <form\.SubmitButton> forwards className to <Button>/
+    )
+    expect(out).toMatch(
+      /"bg-gray-50" is not allowed on <field\.TextField>: <field\.TextField> forwards className to <Card>/
+    )
+    expect(out).toMatch(
+      /"shadow-none" is not allowed on <field\.TextField>: <field\.TextField> forwards className to <Card>/
+    )
+  })
+
   // Oxlint hands a plugin the script blocks of an SFC and no template.
   test.each([
     ["svelte-project", "src/routes/oxlint.svelte"],

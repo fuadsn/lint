@@ -131,7 +131,9 @@ trigger that only spreads its props onto Base UI, are not checked. A wrapper
 uses the underlying component's contract and variant suggestions. Each
 class prop follows its own path: a wrapper's `headerClassName` handed to
 CardHeader is checked against CardHeader, and one the wrapper does not
-hand to a design-system component is not checked.
+hand to a design-system component is not checked. A TanStack Form member
+such as `<form.SubmitButton>` or `<field.TextField>` is the component
+registered with `createFormHook`, then followed the same way.
 
 It also reads same-file values and known class helpers:
 

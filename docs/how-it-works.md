@@ -262,6 +262,24 @@ Wrapper chains can cross files and use namespace imports such as
 values. A props spread counts as forwarding only if it still contains
 `className`. If several targets qualify, the first supplies the contract.
 
+A component registered with TanStack Form's `createFormHook` from
+`@tanstack/react-form` is judged the same way. `useAppForm()` returns
+the `formComponents`, and the `<form.AppField>` render argument receives
+the `fieldComponents`:
+
+```tsx
+const form = useAppForm()
+
+<form.SubmitButton className="bg-primary" />
+<form.AppField name="title">
+  {(field) => <field.TextField className="bg-muted" />}
+</form.AppField>
+```
+
+The member is the component named in that call, then followed like any
+other wrapper. A factory wrapped around `createFormHook`, a spread the
+linter cannot read, or a member the call does not name is left alone.
+
 Each class prop follows its own path. A wrapper that hands
 `headerClassName` to CardHeader gets CardHeader's contract for it, while
 its `className` keeps Card's:

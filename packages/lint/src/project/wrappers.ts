@@ -647,7 +647,34 @@ function lookup(
   parsedAst?: any
 ): { target: WrapperTarget | null; complete: boolean } {
   deps?.add(file)
-  if (mtimeOf(file) === null) return { target: null, complete: false }
+  // The file being linted may not be on disk yet. Its AST is the source,
+  // and it is not cached: an edit does not change a timestamp.
+  if (mtimeOf(file) === null) {
+    if (!parsedAst) return { target: null, complete: false }
+    visiting.add(file)
+    const own = new Set<string>()
+    const built = build(file, patterns, ui, visiting, own, parsedAst)
+    visiting.delete(file)
+    if (deps) {
+      for (const dep of own) deps.add(dep)
+    }
+    visiting.add(file)
+    const result = targetIn(
+      file,
+      built.wrappers,
+      exportName,
+      prop,
+      patterns,
+      ui,
+      visiting,
+      deps
+    )
+    visiting.delete(file)
+    return {
+      target: result.target,
+      complete: built.complete && result.complete,
+    }
+  }
   const key = `${file}|${patterns.map((p) => p.source).join(",")}|${ui.join(",")}`
   const cached = cache.get(key)
   const now = Date.now()
